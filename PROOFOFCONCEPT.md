@@ -1,4 +1,3 @@
-Presentation AI tutorial tomorrow.
 Goal not to have a finished original product but a proof of concept in prototyping.
 Idea: repliace functionality of Euki: https://eukiapp.org/ enough to run a live demo on a mobile simulator. 
 Key features:

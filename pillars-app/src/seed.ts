@@ -28,7 +28,7 @@ export function makeSeedData(today = todayKey()): AppData {
   for (let i = CYCLES.length - 1; i >= 0; i--) starts.unshift(addDays(starts[0], -CYCLES[i]));
 
   starts.forEach((start, ci) => {
-    const len = ci < CYCLES.length ? CYCLES[ci] : 13; // the current cycle runs until today
+    const len = ci < CYCLES.length ? CYCLES[ci] : 28; // current cycle: assume a typical length; logging stops at today
     for (let day = 0; day < len; day++) {
       const date = addDays(start, day);
       if (date > today) break;

@@ -1,62 +1,19 @@
-import { Text, View } from 'react-native';
-import Svg, { Circle, Line, Rect, Text as SvgText } from 'react-native-svg';
-import { PHASES, Phase, SYMPTOMS, phaseFor, symptomsByPhase } from '@/src/cycle';
+import { View } from 'react-native';
+import { CycleHistory, HormoneChart, StatCircle } from '@/src/charts';
+import { PHASES, SYMPTOMS, phaseFor, symptomsByPhase } from '@/src/cycle';
 import { useStore } from '@/src/store';
-import { C, PHASE_COLOR } from '@/src/theme';
-import { Card, H1, Label, P, Screen } from '@/src/ui';
+import { C, PHASE_COLOR, PHASE_TEXT } from '@/src/theme';
+import { Heading, Icon, P, Panel, Screen, Small, T } from '@/src/ui';
 
-/** Donut split into the 4 phases of an average cycle, with a marker for today. */
-function PhaseWheel({ cycle, period, day }: { cycle: number; period: number; day: number }) {
-  // Ovulation ≈ 14 days before the next period → cycle day (cycle − 13); the ovulatory window is that day ±1.
-  const segs: [Phase, number][] = [
-    ['menstrual', period],
-    ['follicular', Math.max(cycle - 15 - period, 0)],
-    ['ovulatory', 3],
-    ['luteal', 0],
-  ];
-  segs[3][1] = cycle - segs.slice(0, 3).reduce((a, [, n]) => a + n, 0);
-
-  const size = 220, r = 85, cx = size / 2, circ = 2 * Math.PI * r;
-  let acc = 0;
-  const angle = ((Math.min(day, cycle) - 0.5) / cycle) * 2 * Math.PI - Math.PI / 2;
+function Section({ title, children, note }: { title: string; note?: string; children: React.ReactNode }) {
   return (
-    <Svg width={size} height={size}>
-      {segs.map(([ph, n]) => {
-        const len = (n / cycle) * circ;
-        const el = (
-          <Circle
-            key={ph} cx={cx} cy={cx} r={r} fill="none" stroke={PHASE_COLOR[ph]} strokeWidth={26}
-            strokeDasharray={`${Math.max(len - 2, 0)} ${circ}`} strokeDashoffset={-acc}
-            transform={`rotate(-90 ${cx} ${cx})`}
-          />
-        );
-        acc += len;
-        return el;
-      })}
-      <Circle cx={cx + r * Math.cos(angle)} cy={cx + r * Math.sin(angle)} r={11} fill="#fff" stroke={C.ink} strokeWidth={3} />
-      <SvgText x={cx} y={cx - 4} fontSize={30} fontWeight="800" fill={C.ink} textAnchor="middle">{`Day ${day}`}</SvgText>
-      <SvgText x={cx} y={cx + 20} fontSize={14} fill={C.muted} textAnchor="middle">{`of ~${cycle}`}</SvgText>
-    </Svg>
-  );
-}
-
-/** One bar per past cycle, with a dashed line at the average. */
-function CycleBars({ lengths, avg }: { lengths: number[]; avg: number }) {
-  const w = 320, h = 150, pad = 24, max = Math.max(...lengths, avg) + 3, min = Math.min(...lengths, avg) - 6;
-  const bw = (w - pad) / lengths.length;
-  const y = (v: number) => h - pad - ((v - min) / (max - min)) * (h - pad * 1.6);
-  return (
-    <Svg width={w} height={h}>
-      {lengths.map((len, i) => (
-        <Rect key={i} x={pad + i * bw + 6} y={y(len)} width={bw - 12} height={h - pad - y(len)} rx={6} fill={C.period} opacity={0.4 + (0.6 * (i + 1)) / lengths.length} />
-      ))}
-      {lengths.map((len, i) => (
-        <SvgText key={`t${i}`} x={pad + i * bw + bw / 2} y={y(len) - 6} fontSize={13} fontWeight="700" fill={C.ink} textAnchor="middle">{len}</SvgText>
-      ))}
-      <Line x1={pad} x2={w} y1={y(avg)} y2={y(avg)} stroke={C.ink} strokeDasharray="4 4" />
-      <SvgText x={0} y={y(avg) + 4} fontSize={11} fill={C.ink}>{`avg`}</SvgText>
-      <SvgText x={w / 2} y={h - 4} fontSize={11} fill={C.muted} textAnchor="middle">oldest → most recent cycle (days)</SvgText>
-    </Svg>
+    <View style={{ gap: 12 }}>
+      <View style={{ gap: 4 }}>
+        <Heading>{title}</Heading>
+        {note && <Small style={{ fontSize: 14, lineHeight: 20 }}>{note}</Small>}
+      </View>
+      {children}
+    </View>
   );
 }
 
@@ -64,80 +21,94 @@ export default function Insights() {
   const { data, stats, prediction: p, today } = useStore();
   const current = phaseFor(today, stats);
   const byPhase = symptomsByPhase(data, stats);
+  const variation = stats.recent.length ? stats.maxCycle - stats.minCycle : 0;
 
   return (
-    <Screen>
-      <H1>Insights</H1>
-
-      {p && (
-        <Card style={{ alignItems: 'center' }}>
-          <PhaseWheel cycle={stats.avgCycle} period={stats.avgPeriod} day={p.cycleDay} />
-          <View style={{ alignSelf: 'stretch', gap: 10 }}>
-            {PHASES.map((ph) => (
-              <View key={ph.key} style={{ flexDirection: 'row', gap: 10, opacity: current === ph.key ? 1 : 0.55 }}>
-                <View style={{ width: 12, height: 12, borderRadius: 6, marginTop: 4, backgroundColor: PHASE_COLOR[ph.key] }} />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontWeight: '700', color: C.ink }}>{ph.label}{current === ph.key ? ' · now' : ''}</Text>
-                  <Text style={{ color: C.muted }}>{ph.blurb}</Text>
+    <Screen title="Insights">
+      <Section
+        title="Your hormones this cycle"
+        note={`A typical pattern, stretched to your ${stats.avgCycle}-day average cycle. This app doesn't measure hormones.`}>
+        <HormoneChart cycle={stats.avgCycle} period={stats.avgPeriod} day={p?.cycleDay ?? null} />
+        <View style={{ gap: 10, marginTop: 4 }}>
+          {PHASES.map((ph) => {
+            const now = current === ph.key;
+            return (
+              <View key={ph.key} style={{ flexDirection: 'row', gap: 12, padding: 10, borderRadius: 16, backgroundColor: now ? C.surface : 'transparent' }}>
+                <View style={{ width: 14, height: 14, borderRadius: 7, marginTop: 3, backgroundColor: PHASE_COLOR[ph.key] }} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <T style={{ fontSize: 16, fontWeight: '600', color: PHASE_TEXT[ph.key] }}>
+                    {ph.label}
+                    {now ? ' · you are here' : ''}
+                  </T>
+                  <T style={{ fontSize: 15, lineHeight: 21, color: C.muted }}>{ph.blurb}</T>
                 </View>
               </View>
-            ))}
-          </View>
-        </Card>
+            );
+          })}
+        </View>
+      </Section>
+
+      <Section title="Cycle summary">
+        <View style={{ flexDirection: 'row' }}>
+          <StatCircle value={String(stats.avgCycle)} unit="days" label="Avg. cycle length" />
+          <StatCircle value={String(variation)} unit="days" label="Cycle variation" />
+          <StatCircle value={String(stats.avgPeriod)} unit="days" label="Avg. period length" />
+        </View>
+      </Section>
+
+      {stats.periods.length > 0 && (
+        <Section title="Your cycles" note="Red is the period; the number is how many days it lasted.">
+          <CycleHistory stats={stats} today={today} />
+        </Section>
       )}
 
-      {stats.cycleLengths.length > 0 && (
-        <Card>
-          <Label>Cycle length history</Label>
-          <CycleBars lengths={stats.cycleLengths.slice(-8)} avg={stats.avgCycle} />
-        </Card>
-      )}
-
-      <Card style={{ backgroundColor: C.periodSoft, borderColor: C.periodSoft }}>
-        <Text style={{ fontSize: 20, fontWeight: '800', color: C.ink }}>How this estimate is made</Text>
+      <Panel>
+        <Heading>How this estimate is made</Heading>
         <P>
           {stats.source === 'history'
-            ? `Your last ${stats.recent.length} cycles averaged ${stats.avgCycle} days and ranged from ${stats.minCycle} to ${stats.maxCycle}. Because they vary, we show a window instead of a single date. Ovulation is estimated as 14 days before the next period.`
+            ? `Your last ${stats.recent.length} cycles averaged ${stats.avgCycle} days and ranged from ${stats.minCycle} to ${stats.maxCycle}. Because they vary, the app shows a window instead of a single date. Ovulation is estimated as 14 days before the next period.`
             : stats.source === 'override'
               ? `You set your cycle length to ${stats.avgCycle} days, so the next period is that many days after the last one started.`
-              : 'With fewer than 2 logged periods we assume a 28-day cycle.'}
+              : 'With fewer than 2 logged periods, the app assumes a 28-day cycle.'}
         </P>
-        <P style={{ color: C.muted, fontSize: 13 }}>Calculated on this phone, from your entries only. Nothing is uploaded.</P>
-      </Card>
+        <Small style={{ fontSize: 14 }}>Calculated on this phone, from your entries only. Nothing is uploaded.</Small>
+      </Panel>
 
-      <Card>
-        <Label>Symptoms by phase</Label>
-        <P style={{ color: C.muted, fontSize: 13 }}>Share of logged days in each phase that included the symptom.</P>
+      <Section title="Symptoms by phase" note="Share of logged days in each phase that included the symptom.">
         <View style={{ flexDirection: 'row' }}>
-          <Text style={{ flex: 1.6 }} />
+          <View style={{ flex: 1.5 }} />
           {PHASES.map((ph) => (
-            <Text key={ph.key} style={{ flex: 1, textAlign: 'center', fontSize: 12, fontWeight: '700', color: PHASE_COLOR[ph.key] }}>{ph.label.slice(0, 5)}</Text>
+            <T key={ph.key} numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1, textAlign: 'center', fontSize: 12, fontWeight: '600', color: PHASE_TEXT[ph.key] }}>
+              {ph.label}
+            </T>
           ))}
         </View>
         {SYMPTOMS.map((s) => (
           <View key={s.key} style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Text style={{ flex: 1.6, color: C.ink }}>{s.label}</Text>
+            <T style={{ flex: 1.5, fontSize: 15 }}>{s.label}</T>
             {PHASES.map((ph) => {
               const c = byPhase[ph.key];
               const pct = c.days ? Math.round((100 * c[s.key]) / c.days) : 0;
               return (
                 <View key={ph.key} style={{ flex: 1, alignItems: 'center', padding: 2 }}>
-                  <View style={{ width: '90%', paddingVertical: 6, borderRadius: 8, alignItems: 'center', backgroundColor: PHASE_COLOR[ph.key], opacity: 0.15 + (0.85 * pct) / 100 }}>
-                    <Text style={{ color: pct > 40 ? '#fff' : C.ink, fontWeight: '600', fontSize: 12 }}>{pct}%</Text>
+                  <View style={{ width: '92%', paddingVertical: 7, borderRadius: 999, alignItems: 'center', overflow: 'hidden' }}>
+                    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: PHASE_COLOR[ph.key], opacity: 0.1 + (0.55 * pct) / 100 }} />
+                    <T style={{ fontSize: 13, fontWeight: '600' }}>{pct}%</T>
                   </View>
                 </View>
               );
             })}
           </View>
         ))}
-      </Card>
+      </Section>
 
-      <Card style={{ backgroundColor: C.dark, borderColor: C.dark }}>
-        <Text style={{ color: '#fff', fontSize: 15, lineHeight: 21 }}>
-          <Text style={{ fontWeight: '800' }}>⚠️ Not birth control. </Text>
+      <View style={{ flexDirection: 'row', gap: 12, padding: 16, borderRadius: 20, borderWidth: 1.5, borderColor: '#F0C9CB', backgroundColor: '#FFF5F5' }}>
+        <Icon ios="exclamationmark.triangle.fill" android="warning" color="#B0232A" size={22} />
+        <T style={{ flex: 1, fontSize: 15, lineHeight: 21 }}>
+          <T style={{ fontSize: 15, fontWeight: '700' }}>Not birth control. </T>
           These are estimates and can't tell you when unprotected sex is safe. Ask a clinician about contraception.
-        </Text>
-      </Card>
+        </T>
+      </View>
     </Screen>
   );
 }

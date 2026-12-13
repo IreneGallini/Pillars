@@ -82,3 +82,15 @@ describe('seed data', () => {
     expect(predict(d, '2026-12-13')!.cycleDay).toBe(13);
   });
 });
+
+describe('seed symptoms follow the phases', () => {
+  it('only logs breast tenderness in the luteal phase', () => {
+    const d = makeSeedData('2026-12-13');
+    const s = getStats(d);
+    const phases = Object.values(d.logs)
+      .filter((l) => l.symptoms.includes('tenderness'))
+      .map((l) => phaseFor(l.date, s));
+    expect(phases.length).toBeGreaterThan(0);
+    expect(new Set(phases)).toEqual(new Set(['luteal']));
+  });
+});
